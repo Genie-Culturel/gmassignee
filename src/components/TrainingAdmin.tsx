@@ -194,19 +194,25 @@ function AdminTracking({
 }) {
   const [rows, setRows] = useState<GmTrainingRow[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  const visibleRows = useMemo(() => rows.filter((row) => row.total > 0), [rows]);
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
         if (isMockMode) {
-          if (!cancelled) setRows(demoTrackingRows(gmId, fiches, myValidations));
+          if (!cancelled) {
+            setRows(demoTrackingRows(gmId, fiches, myValidations));
+            setLoaded(true);
+          }
           return;
         }
         const [profiles, validations] = await Promise.all([listGmProfiles(), listAdminValidations()]);
         const authorizedGameIdsByGm = await listGmAuthorizedGameIds(profiles.map((profile) => profile.gm_id));
         if (!cancelled) {
           setRows(buildTrackingRows(profiles, fiches, validations, { catalog, authorizedGameIdsByGm }));
+          setLoaded(true);
         }
       } catch (err) {
         if (!cancelled) setError(err instanceof Error ? err.message : 'Suivi indisponible');
@@ -231,83 +237,89 @@ function AdminTracking({
         <CardTitle className="text-lg">Suivi des validations</CardTitle>
         <CardDescription>
           Progression de chaque GM sur les fiches requises de ses circuits RH (même filtre que sa vue
-          Formations). 0 compétence → 0/0.
+          Formations). Les GM sans fiches requises (0/0) ne sont pas affichés.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3 p-3 sm:p-6 sm:pt-0">
-        <div className="space-y-3 sm:hidden">
-          {rows.map((row) => (
-            <div key={row.gm_id} className="rounded-lg border p-3">
-              <p className="font-medium">{row.display_name}</p>
-              <p className="text-xs text-muted-foreground">{row.email}</p>
-              <p className="mt-2 text-lg font-semibold">
-                {row.done}/{row.total}
-              </p>
-              <p className="mt-2 text-xs font-medium text-muted-foreground">Manquantes</p>
-              <p className="text-sm leading-snug">
-                {row.no_competences
-                  ? 'Aucune compétence'
-                  : row.missing.length
-                    ? `${row.missing.slice(0, 3).join(', ')}${row.missing.length > 3 ? ` +${row.missing.length - 3}` : ''}`
-                    : '—'}
-              </p>
-              <p className="mt-2 text-xs font-medium text-muted-foreground">À revalider</p>
-              <p className="text-sm leading-snug">
-                {row.revalidate.length ? row.revalidate.join(', ') : '—'}
-              </p>
-            </div>
-          ))}
-        </div>
-        <div className="hidden overflow-x-auto sm:block">
-          <table className="w-full min-w-[520px] text-sm">
-            <thead>
-              <tr className="border-b text-left text-muted-foreground">
-                <th className="px-3 py-2 font-medium">GM</th>
-                <th className="px-3 py-2 font-medium">Progression</th>
-                <th className="px-3 py-2 font-medium">Manquantes</th>
-                <th className="px-3 py-2 font-medium">À revalider</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <tr key={row.gm_id} className="border-b align-top">
-                  <td className="px-3 py-2">
-                    <p className="font-medium">{row.display_name}</p>
-                    <p className="text-xs text-muted-foreground">{row.email}</p>
-                  </td>
-                  <td className="px-3 py-2 font-semibold">
+        {loaded && visibleRows.length === 0 ? (
+          <p className="text-sm text-muted-foreground">Aucun GM avec des fiches requises à afficher.</p>
+        ) : (
+          <>
+            <div className="space-y-3 sm:hidden">
+              {visibleRows.map((row) => (
+                <div key={row.gm_id} className="rounded-lg border p-3">
+                  <p className="font-medium">{row.display_name}</p>
+                  <p className="text-xs text-muted-foreground">{row.email}</p>
+                  <p className="mt-2 text-lg font-semibold">
                     {row.done}/{row.total}
-                  </td>
-                  <td className="px-3 py-2">
-                    {row.no_competences ? (
-                      <span className="text-xs text-muted-foreground">Aucune compétence</span>
-                    ) : row.missing.length ? (
-                      <ul className="space-y-0.5 text-xs">
-                        {row.missing.slice(0, 4).map((title) => (
-                          <li key={title}>{title}</li>
-                        ))}
-                        {row.missing.length > 4 && <li>+{row.missing.length - 4}</li>}
-                      </ul>
-                    ) : (
-                      <span className="text-xs text-muted-foreground">—</span>
-                    )}
-                  </td>
-                  <td className="px-3 py-2">
-                    {row.revalidate.length ? (
-                      <ul className="space-y-0.5 text-xs">
-                        {row.revalidate.map((title) => (
-                          <li key={title}>{title}</li>
-                        ))}
-                      </ul>
-                    ) : (
-                      <span className="text-xs text-muted-foreground">—</span>
-                    )}
-                  </td>
-                </tr>
+                  </p>
+                  <p className="mt-2 text-xs font-medium text-muted-foreground">Manquantes</p>
+                  <p className="text-sm leading-snug">
+                    {row.no_competences
+                      ? 'Aucune compétence'
+                      : row.missing.length
+                        ? `${row.missing.slice(0, 3).join(', ')}${row.missing.length > 3 ? ` +${row.missing.length - 3}` : ''}`
+                        : '—'}
+                  </p>
+                  <p className="mt-2 text-xs font-medium text-muted-foreground">À revalider</p>
+                  <p className="text-sm leading-snug">
+                    {row.revalidate.length ? row.revalidate.join(', ') : '—'}
+                  </p>
+                </div>
               ))}
-            </tbody>
-          </table>
-        </div>
+            </div>
+            <div className="hidden overflow-x-auto sm:block">
+              <table className="w-full min-w-[520px] text-sm">
+                <thead>
+                  <tr className="border-b text-left text-muted-foreground">
+                    <th className="px-3 py-2 font-medium">GM</th>
+                    <th className="px-3 py-2 font-medium">Progression</th>
+                    <th className="px-3 py-2 font-medium">Manquantes</th>
+                    <th className="px-3 py-2 font-medium">À revalider</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {visibleRows.map((row) => (
+                    <tr key={row.gm_id} className="border-b align-top">
+                      <td className="px-3 py-2">
+                        <p className="font-medium">{row.display_name}</p>
+                        <p className="text-xs text-muted-foreground">{row.email}</p>
+                      </td>
+                      <td className="px-3 py-2 font-semibold">
+                        {row.done}/{row.total}
+                      </td>
+                      <td className="px-3 py-2">
+                        {row.no_competences ? (
+                          <span className="text-xs text-muted-foreground">Aucune compétence</span>
+                        ) : row.missing.length ? (
+                          <ul className="space-y-0.5 text-xs">
+                            {row.missing.slice(0, 4).map((title) => (
+                              <li key={title}>{title}</li>
+                            ))}
+                            {row.missing.length > 4 && <li>+{row.missing.length - 4}</li>}
+                          </ul>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">—</span>
+                        )}
+                      </td>
+                      <td className="px-3 py-2">
+                        {row.revalidate.length ? (
+                          <ul className="space-y-0.5 text-xs">
+                            {row.revalidate.map((title) => (
+                              <li key={title}>{title}</li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">—</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
       </CardContent>
     </Card>
   );
