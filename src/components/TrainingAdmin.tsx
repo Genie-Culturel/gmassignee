@@ -25,6 +25,8 @@ import {
   GmTrainingRow,
 } from '@/lib/trainingRepository';
 import { isMockMode } from '@/lib/supabase';
+import { compareGmTrackingLabel, progressionComplete, resolveGmDisplayName } from '@/lib/training';
+import { cn } from '@/lib/utils';
 import { FicheStepsEditor } from '@/components/FicheStepsEditor';
 import { GameScopeSelect } from '@/components/GameScopeSelect';
 import { FicheOrderList } from '@/components/FicheOrderList';
@@ -181,6 +183,27 @@ export function TrainingAdmin({ fiches, catalog, gmId, myValidations, onFichesCh
   );
 }
 
+function GmIdentity({
+  displayName,
+  email,
+  gmId,
+}: {
+  displayName: string;
+  email: string;
+  gmId: string;
+}) {
+  const name = resolveGmDisplayName({ display_name: displayName, email, gm_id: gmId });
+  if (!name) {
+    return <p className="font-medium">{email}</p>;
+  }
+  return (
+    <>
+      <p className="font-medium">{name}</p>
+      {email ? <p className="text-xs text-muted-foreground">{email}</p> : null}
+    </>
+  );
+}
+
 function AdminTracking({
   fiches,
   catalog,
@@ -195,7 +218,10 @@ function AdminTracking({
   const [rows, setRows] = useState<GmTrainingRow[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
-  const visibleRows = useMemo(() => rows.filter((row) => row.total > 0), [rows]);
+  const visibleRows = useMemo(
+    () => rows.filter((row) => row.total > 0).slice().sort(compareGmTrackingLabel),
+    [rows]
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -248,9 +274,13 @@ function AdminTracking({
             <div className="space-y-3 sm:hidden">
               {visibleRows.map((row) => (
                 <div key={row.gm_id} className="rounded-lg border p-3">
-                  <p className="font-medium">{row.display_name}</p>
-                  <p className="text-xs text-muted-foreground">{row.email}</p>
-                  <p className="mt-2 text-lg font-semibold">
+                  <GmIdentity displayName={row.display_name} email={row.email} gmId={row.gm_id} />
+                  <p
+                    className={cn(
+                      'mt-2 text-lg font-semibold',
+                      progressionComplete(row.done, row.total) ? 'text-emerald-700' : 'text-red-600'
+                    )}
+                  >
                     {row.done}/{row.total}
                   </p>
                   <p className="mt-2 text-xs font-medium text-muted-foreground">Manquantes</p>
@@ -282,10 +312,14 @@ function AdminTracking({
                   {visibleRows.map((row) => (
                     <tr key={row.gm_id} className="border-b align-top">
                       <td className="px-3 py-2">
-                        <p className="font-medium">{row.display_name}</p>
-                        <p className="text-xs text-muted-foreground">{row.email}</p>
+                        <GmIdentity displayName={row.display_name} email={row.email} gmId={row.gm_id} />
                       </td>
-                      <td className="px-3 py-2 font-semibold">
+                      <td
+                        className={cn(
+                          'px-3 py-2 font-semibold',
+                          progressionComplete(row.done, row.total) ? 'text-emerald-700' : 'text-red-600'
+                        )}
+                      >
                         {row.done}/{row.total}
                       </td>
                       <td className="px-3 py-2">
