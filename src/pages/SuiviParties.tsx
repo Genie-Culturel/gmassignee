@@ -1041,34 +1041,43 @@ function SessionStepItem({
         id={`step-${step.key}`}
         checked={isCompleted}
         onCheckedChange={onToggle}
-        className="mt-1"
+        className="mt-1 shrink-0"
       />
-      <div className="flex-1 min-w-0">
-        <div className="flex flex-wrap items-baseline gap-x-2">
-          <Label
-            htmlFor={`step-${step.key}`}
-            className={`cursor-pointer ${isCompleted ? 'line-through text-muted-foreground' : ''}`}
-          >
-            {step.label}
-          </Label>
-          {step.note && (
-            <Badge variant="secondary" className="text-[10px] font-normal">
-              {step.note}
-            </Badge>
-          )}
-          {isCompleted && completedAt && (
-            <span className="text-xs tabular-nums text-muted-foreground">
-              {formatTime(completedAt)}
-            </span>
+      <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-start sm:gap-3">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-baseline gap-x-2">
+            <Label
+              htmlFor={`step-${step.key}`}
+              className={`cursor-pointer ${isCompleted ? 'line-through text-muted-foreground' : ''}`}
+            >
+              {step.label}
+            </Label>
+            {step.note && (
+              <Badge variant="secondary" className="text-[10px] font-normal">
+                {step.note}
+              </Badge>
+            )}
+            {isCompleted && completedAt && (
+              <span className="text-xs tabular-nums text-muted-foreground">
+                {formatTime(completedAt)}
+              </span>
+            )}
+          </div>
+          {step.hint && (
+            <p
+              className="mt-0.5 min-w-0 truncate text-xs leading-tight text-muted-foreground"
+              title={step.hint}
+            >
+              {step.hint}
+            </p>
           )}
         </div>
-        {step.hint && (
-          <p className="mt-1 text-xs leading-snug text-muted-foreground">{step.hint}</p>
+        {fiches.length > 0 && (
+          <div className="sm:shrink-0">
+            <FicheButton fiches={fiches} />
+          </div>
         )}
       </div>
-      {fiches.length > 0 && (
-        <FicheButton fiches={fiches} />
-      )}
     </div>
   );
 }
