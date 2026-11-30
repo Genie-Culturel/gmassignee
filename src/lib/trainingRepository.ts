@@ -15,6 +15,8 @@ import {
   buildTrackingRows,
   isFicheDeleted,
   requiredFichesForGm,
+  joinPersonName,
+  resolveGmDisplayName,
 } from './training';
 import { DEMO_CATALOG, DEMO_EXTRA_FICHES, FicheScopeKind } from './venues';
 import { authorizedGameIdsFromRpc } from './competenceFilter';
@@ -570,17 +572,68 @@ export async function listAdminValidations(): Promise<FicheValidation[]> {
   return (data || []) as FicheValidation[];
 }
 
-export async function listGmProfiles(): Promise<{ gm_id: string; display_name: string; email: string }[]> {
+type GmProfileRow = { gm_id: string; display_name: string; email: string };
+
+const DEMO_GM_PROFILES: GmProfileRow[] = [
+  { gm_id: DEMO_GM_ID, display_name: 'GM Demo', email: 'demo@local' },
+  { gm_id: 'gm-julien', display_name: 'Julien Quinodoz', email: 'julien@genie-culturel.ch' },
+  { gm_id: 'gm-aline', display_name: 'Aline', email: 'aline@genie-culturel.ch' },
+];
+
+async function enrichGmProfileNames(rows: GmProfileRow[]): Promise<GmProfileRow[]> {
+  if (!supabase || !rows.length) return rows;
+  const { data: profiles, error: profileError } = await supabase
+    .from('profiles')
+    .select('user_id, first_name, last_name, gm_id');
+  if (profileError || !profiles?.length) return rows;
+
+  const masterIds = [...new Set(profiles.map((row) => row.gm_id).filter((id): id is string => Boolean(id)))];
+  const mastersById = new Map<string, { first_name: string | null; last_name: string | null; name: string | null }>();
+  if (masterIds.length) {
+    const { data: masters, error: masterError } = await supabase
+      .from('game_masters')
+      .select('id, first_name, last_name, name')
+      .in('id', masterIds);
+    if (!masterError) {
+      for (const master of masters || []) {
+        mastersById.set(master.id, {
+          first_name: master.first_name,
+          last_name: master.last_name,
+          name: master.name,
+        });
+      }
+    }
+  }
+
+  const profileByUser = new Map(profiles.map((row) => [row.user_id, row]));
+  return rows.map((row) => {
+    const profile = profileByUser.get(row.gm_id);
+    const master = profile?.gm_id ? mastersById.get(profile.gm_id) : undefined;
+    const display_name =
+      resolveGmDisplayName({
+        first_name: profile?.first_name,
+        last_name: profile?.last_name,
+        name: joinPersonName(master?.first_name, master?.last_name) || master?.name,
+        display_name: row.display_name,
+        email: row.email,
+        gm_id: row.gm_id,
+      }) ?? row.display_name;
+    return { ...row, display_name };
+  });
+}
+
+export async function listGmProfiles(): Promise<GmProfileRow[]> {
   if (isMockMode || !supabase) {
-    return [
-      { gm_id: DEMO_GM_ID, display_name: 'GM Demo', email: 'demo@local' },
-      { gm_id: 'gm-julien', display_name: 'Julien Quinodoz', email: 'julien@genie-culturel.ch' },
-      { gm_id: 'gm-aline', display_name: 'Aline', email: 'aline@genie-culturel.ch' },
-    ];
+    return DEMO_GM_PROFILES;
   }
   const { data, error } = await supabase.rpc('gh_list_gm_profiles');
   if (error) throw new Error(error.message);
-  return (data || []) as { gm_id: string; display_name: string; email: string }[];
+  const rows = (data || []) as GmProfileRow[];
+  try {
+    return await enrichGmProfileNames(rows);
+  } catch {
+    return rows;
+  }
 }
 
 export function demoTrackingRows(

@@ -744,18 +744,24 @@ export interface Database {
           id: string;
           user_id: string;
           gm_id: string | null;
+          first_name: string | null;
+          last_name: string | null;
           created_at: string;
         };
         Insert: {
           id?: string;
           user_id: string;
           gm_id?: string | null;
+          first_name?: string | null;
+          last_name?: string | null;
           created_at?: string;
         };
         Update: {
           id?: string;
           user_id?: string;
           gm_id?: string | null;
+          first_name?: string | null;
+          last_name?: string | null;
           created_at?: string;
         };
       };
@@ -763,16 +769,22 @@ export interface Database {
         Row: {
           id: string;
           name: string;
+          first_name: string | null;
+          last_name: string | null;
           created_at: string;
         };
         Insert: {
           id?: string;
           name: string;
+          first_name?: string | null;
+          last_name?: string | null;
           created_at?: string;
         };
         Update: {
           id?: string;
           name?: string;
+          first_name?: string | null;
+          last_name?: string | null;
           created_at?: string;
         };
       };
@@ -850,7 +862,7 @@ export interface Database {
       };
       gh_list_gm_profiles: {
         Args: Record<string, never>;
-        Returns: { gm_id: string; display_name: string }[];
+        Returns: { gm_id: string; display_name: string; email: string }[];
       };
       gh_set_session_flag_reviewed: {
         Args: { p_session_id: string; p_reviewer_id: string };

@@ -225,3 +225,51 @@ export function assertQuizzesBelongToFiche<T extends { fiche_id: string }>(
     throw new Error('Les questions ne correspondent pas à cette fiche. Réessayez.');
   }
 }
+
+/** "Prénom Nom", ignoring empty parts. */
+export function joinPersonName(first?: string | null, last?: string | null): string {
+  return [first, last].map((part) => (part ?? '').trim()).filter(Boolean).join(' ');
+}
+
+/**
+ * Visible name for the Suivi des validations list.
+ * Prefer profile / game_masters Prénom Nom, then a distinct display_name.
+ * Returns null when the only available value is the email (or the user id),
+ * so the UI can show the email alone.
+ */
+export function resolveGmDisplayName(opts: {
+  first_name?: string | null;
+  last_name?: string | null;
+  name?: string | null;
+  display_name?: string | null;
+  email?: string | null;
+  gm_id?: string | null;
+}): string | null {
+  const email = (opts.email ?? '').trim();
+  const gmId = (opts.gm_id ?? '').trim();
+  const candidates = [
+    joinPersonName(opts.first_name, opts.last_name),
+    (opts.name ?? '').trim(),
+    (opts.display_name ?? '').trim(),
+  ].filter(Boolean);
+  for (const candidate of candidates) {
+    if (email && candidate.toLowerCase() === email.toLowerCase()) continue;
+    if (gmId && candidate === gmId) continue;
+    return candidate;
+  }
+  return null;
+}
+
+export function compareGmTrackingLabel(
+  a: { display_name: string; email: string; gm_id: string },
+  b: { display_name: string; email: string; gm_id: string }
+): number {
+  const label = (row: { display_name: string; email: string; gm_id: string }) =>
+    resolveGmDisplayName(row) || row.email || row.gm_id;
+  return label(a).localeCompare(label(b), 'fr', { sensitivity: 'base' });
+}
+
+export function progressionComplete(done: number, total: number): boolean {
+  return total > 0 && done === total;
+}
+
