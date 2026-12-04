@@ -3,12 +3,12 @@ import { SalesProduct } from './database.types';
 /** Live-export fiches (64), remapped to loc-{slug} / game-{slug} scopes. */
 export { DEMO_LIVE_FICHES as mockFiches } from './demoLiveData';
 
-// Sales products catalog — miroir de gh_sales_products (carte Self Service Bar, migration 060).
+// Sales products catalog — miroir de gh_sales_products (carte Self Service Bar, migrations 060 + 066).
 export const mockSalesProducts: SalesProduct[] = [
   {
     id: 'sp-1',
     name: 'Coca-Cola',
-    unit_price: 3.50,
+    unit_price: 3.60,
     category: 'boisson',
     description: null,
     min_quantity: null,
@@ -34,7 +34,7 @@ export const mockSalesProducts: SalesProduct[] = [
   {
     id: 'sp-3',
     name: 'Neastea Citron',
-    unit_price: 4.50,
+    unit_price: 3.60,
     category: 'boisson',
     description: null,
     min_quantity: null,
@@ -47,7 +47,7 @@ export const mockSalesProducts: SalesProduct[] = [
   {
     id: 'sp-4',
     name: 'Neastea Pêche',
-    unit_price: 4.50,
+    unit_price: 3.60,
     category: 'boisson',
     description: null,
     min_quantity: null,
@@ -60,7 +60,7 @@ export const mockSalesProducts: SalesProduct[] = [
   {
     id: 'sp-5',
     name: 'Red Bull',
-    unit_price: 3.90,
+    unit_price: 4.50,
     category: 'boisson',
     description: null,
     min_quantity: null,
@@ -99,7 +99,7 @@ export const mockSalesProducts: SalesProduct[] = [
   {
     id: 'sp-8',
     name: 'Fendant 75 cl',
-    unit_price: 20.00,
+    unit_price: 25.00,
     category: 'alcool',
     description: null,
     min_quantity: null,
@@ -112,7 +112,7 @@ export const mockSalesProducts: SalesProduct[] = [
   {
     id: 'sp-9',
     name: 'Fendant 50 cl',
-    unit_price: 15.00,
+    unit_price: 18.00,
     category: 'alcool',
     description: null,
     min_quantity: null,
@@ -125,7 +125,7 @@ export const mockSalesProducts: SalesProduct[] = [
   {
     id: 'sp-9b',
     name: 'Assemblage Rouge 75cl',
-    unit_price: 23.00,
+    unit_price: 26.00,
     category: 'alcool',
     description: null,
     min_quantity: null,
@@ -138,7 +138,7 @@ export const mockSalesProducts: SalesProduct[] = [
   {
     id: 'sp-9c',
     name: 'Bière Valaisanne',
-    unit_price: 3.60,
+    unit_price: 4.00,
     category: 'alcool',
     description: null,
     min_quantity: null,
