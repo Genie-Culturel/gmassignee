@@ -332,6 +332,14 @@ export function SessionSales({
                 <div className="grid grid-cols-1 gap-2">
                   <Label htmlFor={`product-${item.id}`} className="text-xs">
                     Produit
+                    {item.planningMovementId && (
+                      <span
+                        className="ml-2 rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary"
+                        title="Vente saisie dans le planning : les modifications sont aussi faites dans le planning"
+                      >
+                        Saisie dans le planning
+                      </span>
+                    )}
                   </Label>
                   <select
                     id={`product-${item.id}`}
