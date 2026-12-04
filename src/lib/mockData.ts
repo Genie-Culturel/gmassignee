@@ -21,7 +21,7 @@ export const mockSalesProducts: SalesProduct[] = [
   {
     id: 'sp-2',
     name: 'Coca-Cola Zéro',
-    unit_price: 3.50,
+    unit_price: 3.60,
     category: 'boisson',
     description: null,
     min_quantity: null,
