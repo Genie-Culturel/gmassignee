@@ -131,6 +131,8 @@ export interface SessionSale {
   is_offered: boolean;
   catalog_unit_price: number | null;
   notes: string | null;
+  /** Vente saisie dans le planning Lovable (id stock_movements) : ligne miroir, pas de mouvement GHS. */
+  planning_movement_id?: string | null;
   created_at: string;
   updated_at: string;
 }

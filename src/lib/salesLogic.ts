@@ -192,3 +192,23 @@ export function resolveSalesCatalog(
   }
   return { products: input.data, status: 'live' };
 }
+
+/**
+ * Plan d'écriture des ventes d'une session.
+ * - Lignes Pages : supprimées puis réinsérées (comportement historique).
+ * - Lignes « planning » (saisies dans le planning Lovable, planningMovementId) : mises à jour sur place,
+ *   supprimées seulement si le GM les a retirées alors qu'elles étaient affichées (seenPlanningIds).
+ *   Une ligne planning ajoutée ailleurs après le chargement n'est jamais effacée.
+ */
+export function planSalesWrite(
+  items: SaleItem[],
+  seenPlanningIds: Iterable<string>
+): { planningUpdates: SaleItem[]; planningDeletes: string[]; pagesInserts: SaleItem[] } {
+  const seen = new Set(seenPlanningIds);
+  const planningUpdates = items.filter((item) => Boolean(item.planningMovementId) && seen.has(item.id));
+  const keep = new Set(planningUpdates.map((item) => item.id));
+  const planningDeletes = [...seen].filter((id) => !keep.has(id));
+  // Une ligne planning qui n'est plus en base (supprimée ailleurs) n'est jamais recréée comme vente Pages.
+  const pagesInserts = items.filter((item) => !item.planningMovementId);
+  return { planningUpdates, planningDeletes, pagesInserts };
+}

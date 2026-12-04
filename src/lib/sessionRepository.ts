@@ -14,7 +14,7 @@ import {
 } from './activitySessionLink';
 import { DEFAULT_PARCOURS_ID, ParcoursStepDef } from './parcours';
 import { mockSalesProducts } from './mockData';
-import { computeSalesTotals, resolveSalesCatalog, type SalesCatalog } from './salesLogic';
+import { computeSalesTotals, planSalesWrite, resolveSalesCatalog, type SalesCatalog } from './salesLogic';
 import { ACTIVE_SESSION_STORAGE_KEY } from './config';
 
 export interface SaleItem {
@@ -28,6 +28,8 @@ export interface SaleItem {
   isOffered?: boolean;
   /** Prix catalogue de référence (valeur offerte). */
   catalogUnitPrice?: number | null;
+  /** Vente saisie dans le planning Lovable (ligne synchronisée, modifiable ici aussi). */
+  planningMovementId?: string | null;
 }
 
 export interface PersistedSession {
@@ -180,6 +182,9 @@ function rowToSession(
   };
 }
 
+/** Lignes « planning » affichées au GM, par session (seules celles-ci peuvent être supprimées d'ici). */
+const seenPlanningSales = new Map<string, Set<string>>();
+
 async function loadParts(sessionId: string): Promise<{
   steps: LoadedStep[];
   sales: SaleItem[];
@@ -192,6 +197,14 @@ async function loadParts(sessionId: string): Promise<{
   ]);
   throwIfError(stepsRes.error, 'Chargement des étapes');
   throwIfError(salesRes.error, 'Chargement des ventes');
+  seenPlanningSales.set(
+    sessionId,
+    new Set(
+      (salesRes.data || [])
+        .filter((s) => (s as { planning_movement_id?: string | null }).planning_movement_id)
+        .map((s) => s.id as string)
+    )
+  );
 
   return {
     steps: (stepsRes.data || []).map((s) => ({
@@ -207,6 +220,7 @@ async function loadParts(sessionId: string): Promise<{
       paymentMethod: s.payment_method,
       isOffered: Boolean(s.is_offered),
       catalogUnitPrice: s.catalog_unit_price == null ? null : Number(s.catalog_unit_price),
+      planningMovementId: (s as { planning_movement_id?: string | null }).planning_movement_id || null,
     })),
     salesComment: sessionRes.data?.sales_comment || '',
   };
@@ -564,6 +578,15 @@ async function insertSession(params: {
   throwIfError(error, 'Création de la session');
   await ensureCheckin(params.gmId);
   rememberActiveSession(data!.id);
+  if (params.planningActivityId) {
+    // Ventes déjà saisies dans le planning pour cet événement : reprises par la base à la création.
+    try {
+      const parts = await loadParts(data!.id);
+      return rowToSession(data as Record<string, unknown>, parts.steps, parts.sales, parts.salesComment);
+    } catch (err) {
+      console.warn('[Ventes] Ventes du planning non chargées :', err);
+    }
+  }
   return rowToSession(data as Record<string, unknown>, [], [], '');
 }
 
@@ -668,25 +691,66 @@ export async function replaceSales(
     }
     return;
   }
-  const { error: delErr } = await supabase.from('gh_session_sales').delete().eq('session_id', sessionId);
+  const toRow = (item: SaleItem) => {
+    const product = products.find((p) => p.name === item.productName);
+    return {
+      session_id: sessionId,
+      product_id: item.productId || product?.id || null,
+      product_name: item.productName,
+      quantity: item.quantity,
+      unit_price: item.isOffered ? 0 : item.unitPrice,
+      payment_method: item.paymentMethod,
+      is_invoiced: !item.isOffered && item.paymentMethod === 'facture',
+      is_offered: Boolean(item.isOffered),
+      catalog_unit_price:
+        item.catalogUnitPrice ?? (product ? Number(product.unit_price) : null),
+    };
+  };
+  const seen = seenPlanningSales.get(sessionId) || new Set<string>();
+  const plan = planSalesWrite(items, seen);
+
+  // Lignes Pages : on remplace (les lignes « planning » ne sont jamais effacées en bloc).
+  let { error: delErr } = await supabase
+    .from('gh_session_sales')
+    .delete()
+    .eq('session_id', sessionId)
+    .is('planning_movement_id', null);
+  if (delErr && /planning_movement_id/.test(delErr.message)) {
+    // Base pas encore migrée : ancien comportement.
+    ({ error: delErr } = await supabase.from('gh_session_sales').delete().eq('session_id', sessionId));
+  }
   throwIfError(delErr, 'Ventes');
-  if (items.length) {
-    const rows = items.map((item) => {
-      const product = products.find((p) => p.name === item.productName);
-      return {
-        session_id: sessionId,
-        product_id: item.productId || product?.id || null,
-        product_name: item.productName,
-        quantity: item.quantity,
-        unit_price: item.isOffered ? 0 : item.unitPrice,
-        payment_method: item.paymentMethod,
-        is_invoiced: !item.isOffered && item.paymentMethod === 'facture',
-        is_offered: Boolean(item.isOffered),
-        catalog_unit_price:
-          item.catalogUnitPrice ?? (product ? Number(product.unit_price) : null),
-      };
-    });
-    const { error } = await supabase.from('gh_session_sales').insert(rows);
+
+  // Lignes « planning » retirées par le GM : supprimées ici et dans le planning (trigger).
+  if (plan.planningDeletes.length) {
+    const { error } = await supabase
+      .from('gh_session_sales')
+      .delete()
+      .eq('session_id', sessionId)
+      .in('id', plan.planningDeletes);
+    throwIfError(error, 'Ventes');
+    plan.planningDeletes.forEach((id) => seen.delete(id));
+  }
+  // Lignes « planning » modifiées : mise à jour sur place (le trigger met à jour le planning).
+  for (const item of plan.planningUpdates) {
+    const row = toRow(item);
+    const { error } = await supabase
+      .from('gh_session_sales')
+      .update({
+        product_id: row.product_id,
+        product_name: row.product_name,
+        quantity: row.quantity,
+        unit_price: row.unit_price,
+        payment_method: row.payment_method,
+        is_invoiced: row.is_invoiced,
+        is_offered: row.is_offered,
+        catalog_unit_price: row.catalog_unit_price,
+      })
+      .eq('id', item.id);
+    throwIfError(error, 'Ventes');
+  }
+  if (plan.pagesInserts.length) {
+    const { error } = await supabase.from('gh_session_sales').insert(plan.pagesInserts.map(toRow));
     throwIfError(error, 'Ventes');
   }
   const totals = computeSalesTotals(items);
