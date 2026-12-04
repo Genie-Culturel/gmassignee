@@ -89,7 +89,7 @@ test('prix « Autre » : taper 34,4 → 34.40 (jamais 4.00, 344, 034,4)', async 
 });
 
 test('prix Coca-Cola : remplacer par 3,5 → 3.50', async () => {
-  const { page, context, price } = await openSalesLine('Coca-Cola - CHF 3.50');
+  const { page, context, price } = await openSalesLine('Coca-Cola - CHF 3.60');
   await typeInto(page, price, '3,5');
   await page.keyboard.press('Tab');
   assert.equal(await price.inputValue(), '3.50');
@@ -116,16 +116,16 @@ test('prix : virgule sans événement clavier (coller / clavier mobile) 34,4 →
   await context.close();
 });
 
-test('stepper : flèches ±0.10 (3.50 → 3.60 → 3.40)', async () => {
-  const { page, context, price } = await openSalesLine('Coca-Cola - CHF 3.50');
+test('stepper : flèches ±0.10 (3.60 → 3.70 → 3.50)', async () => {
+  const { page, context, price } = await openSalesLine('Coca-Cola - CHF 3.60');
   await price.click();
   await page.keyboard.press('ArrowUp');
-  assert.equal(await price.inputValue(), '3.60');
+  assert.equal(await price.inputValue(), '3.70');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
-  assert.equal(await price.inputValue(), '3.40');
+  assert.equal(await price.inputValue(), '3.50');
   await page.keyboard.press('Tab');
-  assert.equal(await price.inputValue(), '3.40');
+  assert.equal(await price.inputValue(), '3.50');
   await context.close();
 });
 
@@ -145,7 +145,7 @@ test('Offert : prix verrouillé à 0, 2e clic restaure le prix précédent', asy
 });
 
 test('quantité : vider le champ puis taper 3 → 3 (pas 13)', async () => {
-  const { page, context, qty, card } = await openSalesLine('Coca-Cola - CHF 3.50');
+  const { page, context, qty, card } = await openSalesLine('Coca-Cola - CHF 3.60');
   assert.equal(await qty.inputValue(), '1');
   // Vider avec Backspace en fin de champ, puis taper 3.
   await qty.click();
@@ -156,7 +156,7 @@ test('quantité : vider le champ puis taper 3 → 3 (pas 13)', async () => {
   assert.equal(await qty.inputValue(), '3');
   await page.keyboard.press('Tab');
   assert.equal(await qty.inputValue(), '3');
-  await assert.doesNotReject(card.getByText('CHF 10.50').first().waitFor({ timeout: 2000 }));
+  await assert.doesNotReject(card.getByText('CHF 10.80').first().waitFor({ timeout: 2000 }));
   // Remplacer 3 par 5 directement.
   await qty.click();
   await page.keyboard.type('5');
@@ -172,7 +172,7 @@ test('quantité : vider le champ puis taper 3 → 3 (pas 13)', async () => {
 });
 
 test('mobile (tap tactile) : prix 3,5 et quantité 1 → 3', async () => {
-  const { page, context, price, qty, card } = await openSalesLine('Coca-Cola - CHF 3.50', { mobile: true });
+  const { page, context, price, qty, card } = await openSalesLine('Coca-Cola - CHF 3.60', { mobile: true });
   await price.tap();
   await page.keyboard.type('3,5');
   await qty.tap();
