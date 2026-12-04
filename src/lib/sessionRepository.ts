@@ -578,6 +578,15 @@ async function insertSession(params: {
   throwIfError(error, 'Création de la session');
   await ensureCheckin(params.gmId);
   rememberActiveSession(data!.id);
+  if (params.planningActivityId) {
+    // Ventes déjà saisies dans le planning pour cet événement : reprises par la base à la création.
+    try {
+      const parts = await loadParts(data!.id);
+      return rowToSession(data as Record<string, unknown>, parts.steps, parts.sales, parts.salesComment);
+    } catch (err) {
+      console.warn('[Ventes] Ventes du planning non chargées :', err);
+    }
+  }
   return rowToSession(data as Record<string, unknown>, [], [], '');
 }
 
