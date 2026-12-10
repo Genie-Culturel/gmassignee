@@ -286,6 +286,38 @@ export async function listOpenSessions(gmId: string): Promise<PersistedSession[]
   return loaded;
 }
 
+/** Fenêtre pendant laquelle une session terminée reste proposée pour ajouter des photos (= durée de vie des fichiers). */
+export const ENDED_SESSION_PHOTOS_WINDOW_DAYS = 14;
+
+/**
+ * Sessions terminées (non annulées) de ce GM, des 14 derniers jours, pour y ajouter
+ * des photos/vidéos et renvoyer le lien au client après la clôture. Aucune donnée
+ * de la session (ventes, notes, étapes) n'est chargée ni modifiée ici.
+ */
+export async function listRecentEndedSessions(
+  gmId: string,
+  days = ENDED_SESSION_PHOTOS_WINDOW_DAYS
+): Promise<PersistedSession[]> {
+  const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+  if (isMockMode || !supabase) {
+    ensureDemoLinkedFixtures();
+    return [...demoSessions.values()]
+      .filter((row) => row.endedAt && !row.cancelledAt && row.endedAt >= since)
+      .sort((a, b) => String(b.endedAt).localeCompare(String(a.endedAt)));
+  }
+  const { data, error } = await supabase
+    .from('gh_vr_sessions')
+    .select('*')
+    .eq('gm_id', gmId)
+    .not('ended_at', 'is', null)
+    .is('cancelled_at', null)
+    .gte('ended_at', since)
+    .order('ended_at', { ascending: false })
+    .limit(50);
+  throwIfError(error, 'Liste des sessions terminées');
+  return (data || []).map((row) => rowToSession(row as Record<string, unknown>, [], [], ''));
+}
+
 const LINKED_SESSION_COLUMNS =
   'id, assignment_id, planning_activity_id, started_at, ended_at, cancelled_at';
 

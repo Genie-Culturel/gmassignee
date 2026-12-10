@@ -12,6 +12,7 @@ import {
   CheckCircle2,
   Clock,
   Info,
+  Image as ImageIcon,
   Loader2,
   PlayCircle,
   ExternalLink,
@@ -73,6 +74,7 @@ import {
   listBugsForSession,
   listLinkedSessions,
   listOpenSessions,
+  listRecentEndedSessions,
   loadSession,
   readRememberedSessionId,
   rememberActiveSession,
@@ -158,6 +160,9 @@ export function SuiviParties() {
   const [assigned, setAssigned] = useState<AssignedSession[]>([]);
   const [openSessions, setOpenSessions] = useState<PersistedSession[]>([]);
   const [linkedSessions, setLinkedSessions] = useState<LinkedSessionSummary[]>([]);
+  const [endedRecent, setEndedRecent] = useState<PersistedSession[]>([]);
+  /** Session déjà terminée ouverte uniquement pour ses photos / l'envoi au client (le reste reste verrouillé). */
+  const [photosSession, setPhotosSession] = useState<ActiveSession | null>(null);
   const [activeSession, setActiveSession] = useState<ActiveSession | null>(null);
   const [stepTimes, setStepTimes] = useState<Partial<Record<SessionStep, string>>>({});
   const [incidentType, setIncidentType] = useState<IncidentType | null>(null);
@@ -295,11 +300,16 @@ export function SuiviParties() {
     if (!assignmentsLoaded) return;
     let cancelled = false;
     const id = user?.id || gmId;
-    Promise.all([listOpenSessions(id), listLinkedSessions(id, assigned)])
-      .then(([open, linked]) => {
+    Promise.all([
+      listOpenSessions(id),
+      listLinkedSessions(id, assigned),
+      listRecentEndedSessions(id).catch(() => [] as PersistedSession[]),
+    ])
+      .then(([open, linked, ended]) => {
         if (!cancelled) {
           setOpenSessions(open);
           setLinkedSessions(linked);
+          setEndedRecent(ended);
         }
       })
       .catch((err) => {
@@ -381,12 +391,34 @@ export function SuiviParties() {
 
   const refreshSessionLists = async () => {
     const id = user?.id || gmId;
-    const [open, linked] = await Promise.all([
+    const [open, linked, ended] = await Promise.all([
       listOpenSessions(id),
       listLinkedSessions(id, assigned),
+      listRecentEndedSessions(id).catch(() => [] as PersistedSession[]),
     ]);
     setOpenSessions(open);
     setLinkedSessions(linked);
+    setEndedRecent(ended);
+  };
+
+  const openPhotosOnly = (row: PersistedSession) => {
+    setError(null);
+    setPhotosSession(toActive(row));
+  };
+
+  const closePhotosOnly = async () => {
+    if (photosSession && emailTimer.current) {
+      clearTimeout(emailTimer.current);
+      emailTimer.current = null;
+      try {
+        await updateSessionFields(photosSession.sessionId, { clientEmail: photosSession.clientEmail });
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'E-mail non enregistré');
+      }
+    }
+    setPhotosSession(null);
+    window.scrollTo({ top: 0 });
+    await refreshSessionLists().catch(() => undefined);
   };
 
   const flushPendingEdits = async () => {
@@ -544,6 +576,84 @@ export function SuiviParties() {
     }
   };
 
+  if (photosSession && !activeSession) {
+    const photosSteps =
+      photosSession.stepsSnapshot ?? activeSteps(getParcoursOrDefault(parcoursList, photosSession.parcoursId));
+    return (
+      <div className="space-y-6 pb-8">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">Photos de la session</h1>
+          <p className="text-muted-foreground mt-2">
+            Session terminée : ajoute des photos ou vidéos et renvoie le lien au client. Le reste de la
+            session (ventes, notes, étapes) n&apos;est pas modifiable ici.
+          </p>
+        </div>
+
+        {error && (
+          <Alert variant="destructive">
+            <AlertCircle className="h-4 w-4" />
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        )}
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex flex-wrap items-center gap-2">
+              {photosSession.game}
+              {photosSession.isManual && <ManualSessionBadge />}
+              {photosSession.endedAt && (
+                <Badge variant="success">{`Terminée · ${formatTime(photosSession.endedAt)}`}</Badge>
+              )}
+            </CardTitle>
+            <CardDescription className="space-y-0.5">
+              {photosSession.groupName && (
+                <span className="flex items-center gap-1.5 font-medium text-foreground">
+                  <Users className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                  {photosSession.groupName}
+                </span>
+              )}
+              <span className="block">
+                {formatDate(photosSession.date + 'T12:00:00')} · {photosSession.time}
+                {` · ${photosSession.playerCount} joueur${photosSession.playerCount > 1 ? 's' : ''}`}
+              </span>
+            </CardDescription>
+          </CardHeader>
+        </Card>
+
+        <SessionVideos
+          key={`${photosSession.sessionId}-videos`}
+          sessionId={photosSession.sessionId}
+          gmId={gmId}
+          gmName={photosSession.gmName}
+          game={photosSession.game}
+          date={photosSession.date}
+          time={photosSession.time}
+          clientEmail={photosSession.clientEmail}
+          videosSentAt={photosSession.videosSentAt}
+          onClientEmailChange={(email) => {
+            setPhotosSession({ ...photosSession, clientEmail: email });
+            if (emailTimer.current) clearTimeout(emailTimer.current);
+            emailTimer.current = setTimeout(() => {
+              emailTimer.current = null;
+              updateSessionFields(photosSession.sessionId, { clientEmail: email }).catch((err) =>
+                setError(err instanceof Error ? err.message : 'E-mail non enregistré')
+              );
+            }, 600);
+          }}
+          onSent={(sentAt) => {
+            setPhotosSession({ ...photosSession, videosSentAt: sentAt });
+            if (hasVideoStep(photosSteps)) void setStepCompleted(photosSession.sessionId, 'videos_sent', true);
+            void updateSessionFields(photosSession.sessionId, { videosSentAt: sentAt });
+          }}
+        />
+
+        <Button type="button" variant="outline" size="lg" className="w-full" onClick={() => void closePhotosOnly()}>
+          Retour aux sessions
+        </Button>
+      </div>
+    );
+  }
+
   if (!activeSession) {
     return (
       <div className="space-y-6 pb-8">
@@ -626,6 +736,41 @@ export function SuiviParties() {
             onStart={startFromAssignment}
           />
         </div>
+
+        {options.uploadVideosClients && endedRecent.length > 0 && (
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <ImageIcon className="h-5 w-5" aria-hidden />
+                Sessions terminées : photos &amp; envoi client
+              </CardTitle>
+              <CardDescription>
+                Ajouter des photos ou vidéos après la fin d&apos;une session (14 derniers jours) et renvoyer le
+                lien au client.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              {endedRecent.map((row) => (
+                <button
+                  key={row.sessionId}
+                  type="button"
+                  onClick={() => openPhotosOnly(row)}
+                  className="w-full text-left rounded-lg border bg-background p-3 hover:border-primary transition-colors"
+                >
+                  <p className="flex flex-wrap items-center gap-2 font-medium">
+                    {row.game}
+                    {row.isManual && <ManualSessionBadge />}
+                  </p>
+                  <p className="text-sm text-muted-foreground">
+                    {formatDate(row.date + 'T12:00:00')} · {row.time}
+                    {row.groupName ? ` · ${row.groupName}` : ''}
+                    {row.videosSentAt ? ` · lien envoyé à ${formatTime(row.videosSentAt)}` : ''}
+                  </p>
+                </button>
+              ))}
+            </CardContent>
+          </Card>
+        )}
 
         <Card className="border-2 border-dashed border-violet-300 bg-violet-50/30">
           <CardHeader>
