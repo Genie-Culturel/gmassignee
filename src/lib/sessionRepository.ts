@@ -34,6 +34,8 @@ export interface SaleItem {
 
 export interface PersistedSession {
   sessionId: string;
+  /** gm_id de la session (= auth.users.id du GM qui l'a menée). Absent des anciennes lignes démo. */
+  gmId?: string | null;
   assignmentId: string | null;
   game: string;
   date: string;
@@ -154,6 +156,7 @@ function rowToSession(
   const loaded = stepsPayload(steps);
   return {
     sessionId: String(row.id),
+    gmId: (row.gm_id as string) || null,
     assignmentId: (row.assignment_id as string) || null,
     game: (row.game as string) || 'VR Session',
     date: String(row.session_date || '').slice(0, 10),

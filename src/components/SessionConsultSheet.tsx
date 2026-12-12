@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, Circle, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -13,10 +13,14 @@ import {
 } from '@/components/ui/sheet';
 import { ManualSessionBadge, SessionFlagBadges } from '@/components/SessionFlagBadge';
 import { SessionMediaSection } from '@/components/SessionMediaSection';
+import { SessionVideos } from '@/components/SessionVideos';
 import { useParcoursList } from '@/hooks/useParcoursList';
 import { INCIDENT_TYPE_LABELS, PAYMENT_METHOD_LABELS } from '@/lib/constants';
 import { getParcoursById, getParcoursOrDefault } from '@/lib/parcours';
-import { PersistedSession } from '@/lib/sessionRepository';
+import { PersistedSession, setStepCompleted, updateSessionFields } from '@/lib/sessionRepository';
+import { hasVideoStep } from '@/lib/parcours';
+import { useAuth } from '@/hooks/useAuth';
+import { isMockMode } from '@/lib/supabase';
 import { RecordedSessionRow, buildSessionSteps, loadSessionForConsultation } from '@/lib/sessionView';
 import { formatDate, formatDateTime, formatTime } from '@/lib/utils';
 import { computeSalesTotals, saleLineTotal } from '@/lib/salesLogic';
@@ -63,7 +67,11 @@ export function SessionConsultSheet({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { parcoursList } = useParcoursList();
+  const { user } = useAuth();
   const sessionId = row?.sessionId ?? null;
+  const [clientEmail, setClientEmail] = useState('');
+  const [videosSentAt, setVideosSentAt] = useState<string | null>(null);
+  const emailTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     if (!sessionId) return;
@@ -76,6 +84,8 @@ export function SessionConsultSheet({
         if (cancelled) return;
         if (!loaded) setError('Session introuvable.');
         setSession(loaded);
+        setClientEmail(loaded?.clientEmail || '');
+        setVideosSentAt(loaded?.videosSentAt ?? null);
       })
       .catch((err) => {
         if (!cancelled) setError(err instanceof Error ? err.message : 'Chargement impossible');
@@ -239,6 +249,52 @@ export function SessionConsultSheet({
 
                   <Section title="Vidéos & photos">
                     <SessionMediaSection sessionId={session.sessionId} videosSentAt={session.videosSentAt} />
+                    {!session.cancelledAt && (() => {
+                      // RLS : seul le GM de la session peut ajouter des fichiers et envoyer le lien.
+                      // Mode démo (sans connexion) : « GM Demo » représente l'utilisateur.
+                      const isOwner = isMockMode
+                        ? session.gmName === 'GM Demo'
+                        : Boolean(user?.id && session.gmId && session.gmId === user.id);
+                      if (!isOwner) {
+                        return (
+                          <p className="text-xs text-muted-foreground">
+                            Photos &amp; envoi client : seul le GM de cette session ({session.gmName || '—'}) peut
+                            ajouter des photos et envoyer le lien au client.
+                          </p>
+                        );
+                      }
+                      return (
+                        <div className="space-y-2">
+                          <SessionVideos
+                            key={`${session.sessionId}-history-videos`}
+                            sessionId={session.sessionId}
+                            gmId={session.gmId || user?.id || ''}
+                            gmName={session.gmName}
+                            game={session.game}
+                            date={session.date}
+                            time={session.time}
+                            uploadLabel="Ajouter des photos"
+                            clientEmail={clientEmail}
+                            videosSentAt={videosSentAt}
+                            onClientEmailChange={(email) => {
+                              setClientEmail(email);
+                              if (emailTimer.current) clearTimeout(emailTimer.current);
+                              emailTimer.current = setTimeout(() => {
+                                emailTimer.current = null;
+                                updateSessionFields(session.sessionId, { clientEmail: email }).catch((err) =>
+                                  setError(err instanceof Error ? err.message : 'E-mail non enregistré')
+                                );
+                              }, 600);
+                            }}
+                            onSent={(sentAt) => {
+                              setVideosSentAt(sentAt);
+                              if (hasVideoStep(steps)) void setStepCompleted(session.sessionId, 'videos_sent', true);
+                              void updateSessionFields(session.sessionId, { videosSentAt: sentAt });
+                            }}
+                          />
+                        </div>
+                      );
+                    })()}
                   </Section>
 
                   <Section title="Ventes">

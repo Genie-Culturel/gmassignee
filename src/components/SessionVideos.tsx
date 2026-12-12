@@ -46,6 +46,8 @@ interface SessionVideosProps {
   onClientEmailChange: (email: string) => void;
   /** Link actually handed over (auto e-mail, copied or shared) → videos_sent_at + step « Prise et envoi vidéos ». */
   onSent: (sentAt: string) => void;
+  /** Libellé du bouton de sélection des fichiers (défaut : « Choisir des vidéos ou photos »). */
+  uploadLabel?: string;
 }
 
 const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
@@ -61,6 +63,7 @@ export function SessionVideos({
   videosSentAt,
   onClientEmailChange,
   onSent,
+  uploadLabel = 'Choisir des vidéos ou photos',
 }: SessionVideosProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploads, setUploads] = useState<LocalUpload[]>([]);
@@ -307,7 +310,7 @@ export function SessionVideos({
           onClick={() => inputRef.current?.click()}
         >
           <Upload className="mr-2 h-4 w-4" />
-          Choisir des vidéos ou photos
+          {uploadLabel}
         </Button>
 
         {uploads.length > 0 && (
